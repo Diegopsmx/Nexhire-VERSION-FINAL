@@ -1,0 +1,16 @@
+{
+  "name": "nexhire",
+  "private": true,
+  "scripts": {
+    "install:all": "npm install && npm --prefix frontend install && python -m pip install -r backend/requirements.txt",
+    "dev": "concurrently --kill-others --names frontend,backend --prefix-colors cyan,green \"npm --prefix frontend run dev -- --host 127.0.0.1\" \"python backend/manage.py migrate --noinput && python backend/manage.py seed_vacancies && python backend/manage.py runserver 127.0.0.1:8000\"",
+    "setup:roles": "python backend/manage.py migrate --noinput && python backend/manage.py bootstrap_roles && python backend/manage.py seed_vacancies",
+    "build": "npm --prefix frontend run build",
+    "lint": "npm --prefix frontend run lint",
+    "check:backend": "python backend/manage.py check && python backend/manage.py test apps config",
+    "check": "npm run lint && npm run build && npm run check:backend"
+  },
+  "devDependencies": {
+    "concurrently": "^10.0.7"
+  }
+}
