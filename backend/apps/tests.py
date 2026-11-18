@@ -1092,10 +1092,37 @@ class RecruitmentAPITests(TestCase):
                 )
 
     def test_endpoints_require_staff_and_validate_input(self) -> None:
+        health_check = self.client.get("/api/health/")
+        self.assertEqual(health_check.status_code, 200)
+        self.assertEqual(health_check.json(), {"status": "ok"})
+
         self.client.logout()
-        self.assertEqual(self.client.get("/api/candidates/").status_code, 401)
+        unauthenticated = self.client.get("/api/candidates/")
+        self.assertEqual(unauthenticated.status_code, 401)
+        self.assertEqual(
+            unauthenticated.json(),
+            {"error": "Debes iniciar sesión."},
+        )
 
         self.client.force_login(self.staff_user)
+        malformed_json = self.client.post(
+            "/api/candidates/",
+            data="{",
+            content_type="application/json",
+        )
+        self.assertEqual(malformed_json.status_code, 400)
+        self.assertEqual(
+            malformed_json.json(),
+            {"error": "El cuerpo de la solicitud no contiene JSON válido."},
+        )
+
+        invalid_pagination = self.client.get("/api/candidates/?limit=abc")
+        self.assertEqual(invalid_pagination.status_code, 400)
+        self.assertEqual(
+            invalid_pagination.json(),
+            {"error": "limit y offset deben ser números enteros."},
+        )
+
         invalid_candidate = self.post_json(
             "/api/candidates/",
             {"full_name": "", "email": "not-an-email"},
