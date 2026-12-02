@@ -56,6 +56,15 @@ expediente, postulaciones y entrevistas. La cuenta Administrador tiene acceso
 completo. Para registrar candidatos nuevos, usa el formulario de registro; se
 les asigna automáticamente ese rol y su expediente.
 
+Las vacantes abiertas son visibles para candidatos y visitantes. Dentro de la
+plataforma, cada empresa solo puede consultar y administrar sus propias
+vacantes, postulaciones, entrevistas, candidatos relacionados e informes; la
+API también aplica este aislamiento aunque se intente consultar directamente
+el registro de otra empresa. Para crear una cuenta de empresa, entra como
+Administrador a Usuarios, elige Empresa y deja vacía la contraseña inicial. Se
+generará una contraseña segura que se muestra una sola vez: guárdala y
+compártela con la empresa por un canal seguro.
+
 En el panel de Empresa, Candidatos muestra perfiles que postularon a sus
 vacantes. Se puede generar un borrador de examen según la vacante o importar
 un cuestionario Word `.docx`; la empresa puede revisar y editar las preguntas
@@ -91,7 +100,9 @@ revisarse y adaptarse antes de publicar la plataforma.
 Las cuentas de demostración son solo para desarrollo local. Cambia las
 contraseñas antes de desplegar el proyecto; puedes hacerlo con
 `python backend/manage.py changepassword admin` (cambia `admin` por el usuario
-que corresponda).
+que corresponda). En producción, configura HTTPS, `DJANGO_DEBUG=false` y una
+`DJANGO_SECRET_KEY` segura; las cookies de sesión y CSRF se marcan como seguras
+cuando el modo de depuración está desactivado.
 
 Abre el frontend en `http://localhost:5173`. El backend de Django se ejecuta en
 `http://127.0.0.1:8000`, y las solicitudes del frontend a `/api` se redirigen al
@@ -117,3 +128,7 @@ comprobación, ejecuta `npm run lint` o `npm run build` por separado.
 Consulta [backend/README.md](./backend/README.md) para ver cómo configurar el
 backend, las responsabilidades de sus módulos, las rutas de la API y los
 comandos de desarrollo local.
+
+Para preparar la aplicación en un servidor Hostinger VPS con Ubuntu, consulta
+[docker/README.md](./docker/README.md). El despliegue utiliza Docker Compose,
+Gunicorn, Caddy/HTTPS y volúmenes persistentes para MongoDB y currículums.

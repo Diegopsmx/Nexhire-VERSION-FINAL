@@ -5,6 +5,7 @@ import {
   ChartNoAxesCombined,
   ClipboardCheck,
   CircleHelp,
+  CreditCard,
   Database,
   FileText,
   LayoutDashboard,
@@ -21,6 +22,7 @@ import CompanyApplicationsPage from "./components/CompanyApplicationsPage";
 import CompanyCandidatesPage from "./components/CompanyCandidatesPage";
 import CompanyExamPage from "./components/CompanyExamPage";
 import CompanyHistoryPage from "./components/CompanyHistoryPage";
+import CompanyPlansPage from "./components/CompanyPlansPage";
 import HelpPage from "./components/HelpPage";
 import LoginPage from "./components/LoginPage";
 import PublicVacanciesPage from "./components/PublicVacanciesPage";
@@ -40,6 +42,7 @@ type ViewId =
   | "Exámenes"
   | "Datos históricos"
   | "Reportes"
+  | "Planes"
   | "Usuarios"
   | "Roles"
   | "Ayuda"
@@ -87,6 +90,7 @@ const companyNavigation = [
   { name: "Exámenes" as const, icon: ClipboardCheck },
   { name: "Datos históricos" as const, icon: Database },
   { name: "Reportes" as const, icon: ChartNoAxesCombined },
+  { name: "Planes" as const, icon: CreditCard },
 ];
 
 const modules: Partial<Record<ViewId, ModuleConfig>> = {
@@ -290,9 +294,10 @@ const modules: Partial<Record<ViewId, ModuleConfig>> = {
   },
   Usuarios: {
     title: "Usuarios",
-    description: "Administra las cuentas que acceden a la plataforma.",
+    description: "Administra las cuentas. Para crear una empresa, deja vacía la contraseña y se generará una que solo se mostrará una vez.",
     endpoint: "/api/users/",
     createLabel: "Nuevo usuario",
+    generatedPasswordRole: "Empresa",
     fields: [
       { key: "username", label: "Usuario", required: true },
       { key: "email", label: "Correo electrónico", type: "email" },
@@ -300,10 +305,10 @@ const modules: Partial<Record<ViewId, ModuleConfig>> = {
       { key: "last_name", label: "Apellido" },
       {
         key: "password",
-        label: "Contraseña temporal",
+        label: "Contraseña inicial",
         type: "password",
         required: true,
-        help: "La contraseña solo se solicita al crear una cuenta.",
+        help: "Al crear una Empresa puedes dejarla vacía para generar una contraseña segura. Para los demás roles, escribe una contraseña segura.",
       },
       {
         key: "role",
@@ -311,8 +316,8 @@ const modules: Partial<Record<ViewId, ModuleConfig>> = {
         type: "select",
         required: true,
         options: [
-          { value: "Administrador", label: "Administrador" },
           { value: "Empresa", label: "Empresa" },
+          { value: "Administrador", label: "Administrador" },
           { value: "Candidato", label: "Candidato" },
         ],
       },
@@ -974,6 +979,8 @@ function App() {
             <Suspense fallback={<div className="empty-state panel">Cargando reportes...</div>}>
               <CompanyReportsPage key="company-reports" />
             </Suspense>
+          ) : companyAccount && active === "Planes" ? (
+            <CompanyPlansPage key="company-plans" />
           ) : candidateAccount && ["Dashboard", "Vacantes", "Postulaciones"].includes(active) ? (
             <CandidatePortal
               key={active}

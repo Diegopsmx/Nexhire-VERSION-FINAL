@@ -106,6 +106,12 @@ export default function CompanyHistoryPage() {
             necesitamos el puesto, las habilidades y los años de experiencia.
             Puedes escribir varias habilidades separadas por comas.
           </p>
+          <p>
+            Para comparar, usa el mismo nombre o uno similar al puesto de la
+            vacante, por ejemplo “Desarrollador Backend” para
+            “Desarrollador/a Backend Python”. El resultado indica qué puestos
+            históricos se utilizaron.
+          </p>
           <ul>
             <li>Conserva los encabezados de la tabla de la plantilla.</li>
             <li>Se aceptan hasta 1,000 perfiles y archivos de hasta 5 MB.</li>

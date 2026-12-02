@@ -60,10 +60,17 @@ DEMO_ACCOUNTS = (
 
 
 class Command(BaseCommand):
-    help = "Crea los roles base y tres cuentas locales con contraseñas aleatorias."
+    help = "Crea los roles base y cuentas locales de demostración."
+
+    def add_arguments(self, parser) -> None:
+        parser.add_argument(
+            "--roles-only",
+            action="store_true",
+            help="Configura los roles sin crear cuentas de demostración.",
+        )
 
     def handle(self, *args, **options) -> None:
-        del args, options
+        del args
         User = get_user_model()
         created_credentials: list[tuple[str, str, str]] = []
 
@@ -93,21 +100,22 @@ class Command(BaseCommand):
                                 ) from error
                     roles[role_name].permissions.set(permissions)
 
-                for account in DEMO_ACCOUNTS:
-                    password = self.ensure_account(User, roles, account)
-                    if password is not None:
-                        created_credentials.append(
-                            (account["username"], account["email"], password)
-                        )
+                if not options["roles_only"]:
+                    for account in DEMO_ACCOUNTS:
+                        password = self.ensure_account(User, roles, account)
+                        if password is not None:
+                            created_credentials.append(
+                                (account["username"], account["email"], password)
+                            )
 
-                candidate_user = User.objects.get(username="candidato")
-                Candidate.objects.update_or_create(
-                    user=candidate_user,
-                    defaults={
-                        "full_name": "Candidato Demo",
-                        "email": candidate_user.email,
-                    },
-                )
+                    candidate_user = User.objects.get(username="candidato")
+                    Candidate.objects.update_or_create(
+                        user=candidate_user,
+                        defaults={
+                            "full_name": "Candidato Demo",
+                            "email": candidate_user.email,
+                        },
+                    )
         except IntegrityError as error:
             raise CommandError(
                 "No se pudieron crear las cuentas. Verifica que los correos de "
@@ -115,7 +123,9 @@ class Command(BaseCommand):
             ) from error
 
         credentials_path = Path(settings.BASE_DIR) / ".demo-credentials.txt"
-        if created_credentials:
+        if options["roles_only"]:
+            self.stdout.write(self.style.SUCCESS("Roles de NexHire listos."))
+        elif created_credentials:
             existing = credentials_path.read_text(encoding="utf-8") if credentials_path.exists() else ""
             if not existing:
                 existing = (

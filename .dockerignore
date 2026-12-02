@@ -1,0 +1,13 @@
+.git
+.env
+.env.*
+!.env.production.example
+**/.venv
+**/node_modules
+**/dist
+**/__pycache__
+**/*.py[cod]
+backend/private-media
+backend/staticfiles
+backend/db.sqlite3
+backend/.demo-credentials.txt

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from "react";
 import { Pencil, Plus, Power, RefreshCw, Search, Trash2, X } from "lucide-react";
-import { ApiError, api, type ApiRecord } from "../services/api";
+import { ApiError, api, type AdminUser, type ApiRecord } from "../services/api";
 
 export type FieldOption = {
   label: string;
@@ -25,6 +25,7 @@ export type ModuleConfig = {
   title: string;
   description: string;
   endpoint: string;
+  generatedPasswordRole?: string;
   fields: ModuleField[];
   columns: Array<{ key: string; label: string }>;
   createLabel: string;
@@ -243,6 +244,10 @@ export default function AdminModule({
   const [values, setValues] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [createdCredentials, setCreatedCredentials] = useState<{
+    username: string;
+    password: string;
+  } | null>(null);
   const [updatingStatusId, setUpdatingStatusId] = useState<string | null>(null);
   const [remoteOptions, setRemoteOptions] = useState<Record<string, FieldOption[]>>({});
   const [optionsLoaded, setOptionsLoaded] = useState(false);
@@ -355,7 +360,16 @@ export default function AdminModule({
     try {
       const payload = formValues(config.fields, values);
       if (creating) {
-        await api.create(config.endpoint, payload);
+        const created = await api.create<AdminUser & { temporary_password?: string }>(
+          config.endpoint,
+          payload,
+        );
+        if (created.temporary_password) {
+          setCreatedCredentials({
+            username: created.username,
+            password: created.temporary_password,
+          });
+        }
       } else if (editing) {
         await api.update(config.endpoint, editing.id, payload);
       }
@@ -438,6 +452,25 @@ export default function AdminModule({
           </button>
         )}
       </div>
+
+      {createdCredentials && (
+        <div className="application-success" role="alert">
+          <span>
+            <strong>Cuenta creada. Guarda estas credenciales; la contraseña no volverá a mostrarse.</strong>
+            <br />
+            Usuario: <code>{createdCredentials.username}</code>
+            <br />
+            Contraseña inicial: <code>{createdCredentials.password}</code>
+          </span>
+          <button
+            aria-label="Ocultar las credenciales iniciales"
+            onClick={() => setCreatedCredentials(null)}
+            type="button"
+          >
+            ×
+          </button>
+        </div>
+      )}
 
       <section className="panel data-panel">
         <div className="data-toolbar">
@@ -595,7 +628,14 @@ export default function AdminModule({
                   name: field.key,
                   onChange: (event: ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
                     setValues((current) => ({ ...current, [field.key]: event.target.value })),
-                  required: field.required && (creating || field.type !== "password"),
+                  required:
+                    field.required &&
+                    (creating || field.type !== "password") &&
+                    !(
+                      creating &&
+                      field.type === "password" &&
+                      values.role === config.generatedPasswordRole
+                    ),
                   value: values[field.key] ?? "",
                 };
 

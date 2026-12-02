@@ -1,6 +1,7 @@
 """Business logic for applications and candidate progress."""
 
 import re
+import unicodedata
 from collections import Counter
 from io import BytesIO
 from statistics import median
@@ -32,31 +33,105 @@ def extract_resume_text(candidate: Any) -> str:
     if extension == "pdf":
         try:
             reader = PdfReader(BytesIO(content))
-            return "\n".join(page.extract_text() or "" for page in reader.pages)
+            resume_text = "\n".join(page.extract_text() or "" for page in reader.pages)
         except (PdfReadError, OSError, EOFError, ValueError) as error:
             raise ValueError("El archivo PDF está dañado o no se puede leer.") from error
-    if extension == "docx":
+    elif extension == "docx":
         try:
             document = Document(BytesIO(content))
-            return "\n".join(paragraph.text for paragraph in document.paragraphs)
+            text_parts = [paragraph.text for paragraph in document.paragraphs]
+            text_parts.extend(
+                cell.text
+                for table in document.tables
+                for row in table.rows
+                for cell in row.cells
+            )
+            resume_text = "\n".join(text_parts)
         except (PackageNotFoundError, BadZipFile, OSError, ValueError) as error:
             raise ValueError("El archivo DOCX está dañado o no se puede leer.") from error
-    raise ValueError(
-        "La comparación automática admite currículums PDF o DOCX. El archivo DOC puede descargarse para revisión manual."
+    else:
+        raise ValueError(
+            "La comparación automática admite currículums PDF o DOCX. El archivo DOC puede descargarse para revisión manual."
+        )
+    if not resume_text.strip():
+        raise ValueError(
+            "No se pudo extraer texto del currículum. Si es un PDF escaneado, se requiere una versión con texto seleccionable."
+        )
+    return resume_text
+
+
+def normalize_job_title(title: str) -> frozenset[str]:
+    decomposed = unicodedata.normalize("NFKD", title).casefold()
+    without_accents = "".join(
+        character
+        for character in decomposed
+        if not unicodedata.combining(character)
+    )
+    stop_words = {
+        "a",
+        "al",
+        "de",
+        "del",
+        "el",
+        "en",
+        "la",
+        "las",
+        "los",
+        "y",
+        "jr",
+        "junior",
+        "semi",
+        "senior",
+        "sr",
+    }
+    return frozenset(
+        word
+        for word in re.findall(r"[a-z0-9]+", without_accents)
+        if word not in stop_words
+    )
+
+
+def job_titles_are_similar(first: str, second: str) -> bool:
+    first_words = normalize_job_title(first)
+    second_words = normalize_job_title(second)
+    if not first_words or not second_words:
+        return False
+    if first_words == second_words:
+        return True
+    shared_words = len(first_words & second_words)
+    return (
+        shared_words >= 2
+        and shared_words * 3 >= min(len(first_words), len(second_words)) * 2
     )
 
 
 def compare_candidate_to_history(application: Any) -> dict[str, Any]:
-    records = list(
+    company_records = list(
         HistoricalCandidateProfile.objects.filter(
-            company=application.vacancy.created_by,
-            job_title__iexact=application.vacancy.title,
+            company=application.vacancy.created_by
         )
     )
+    records = [
+        record
+        for record in company_records
+        if job_titles_are_similar(record.job_title, application.vacancy.title)
+    ]
     if not records:
+        historical_titles = sorted({record.job_title for record in company_records})
+        message = (
+            "Tu empresa no ha cargado datos históricos."
+            if not company_records
+            else (
+                f"Hay {len(company_records)} perfiles históricos, pero ninguno "
+                f"coincide con «{application.vacancy.title}». Puestos cargados: "
+                f"{', '.join(historical_titles[:5])}. Revisa que sean del mismo "
+                "tipo de puesto."
+            )
+        )
         return {
             "available": False,
-            "message": "La empresa no ha cargado datos históricos para este puesto.",
+            "message": message,
+            "matched_historical_job_titles": [],
             "required_skills": [],
             "matched_skills": [],
             "missing_skills": [],
@@ -107,6 +182,9 @@ def compare_candidate_to_history(application: Any) -> dict[str, Any]:
         "missing_skills": missing_skills,
         "match_percentage": percentage,
         "historical_profiles": len(records),
+        "matched_historical_job_titles": sorted(
+            {record.job_title for record in records}
+        ),
         "historical_median_experience": median_experience,
         "candidate_experience": candidate_experience,
         "experience_at_or_above_median": (

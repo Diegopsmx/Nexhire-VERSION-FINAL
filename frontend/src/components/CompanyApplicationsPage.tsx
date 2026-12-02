@@ -36,6 +36,7 @@ type CandidateComparison = {
   missing_skills: string[];
   match_percentage: number | null;
   historical_profiles: number;
+  matched_historical_job_titles: string[];
   historical_median_experience: number | null;
   candidate_experience: number | null;
   experience_at_or_above_median?: boolean | null;
@@ -375,6 +376,7 @@ export default function CompanyApplicationsPage() {
                 <div className="company-comparison-result">
                   <div className="comparison-percentage">{comparison.match_percentage ?? 0}%<span>de coincidencia de habilidades</span></div>
                   <p>{comparison.historical_profiles} perfiles históricos para <strong>{comparison.job_title}</strong></p>
+                  <p>Puestos históricos utilizados: {comparison.matched_historical_job_titles.join(", ")}</p>
                   <div>
                     <h3>Habilidades coincidentes</h3>
                     <p>{comparison.matched_skills.join(", ") || "No se detectaron coincidencias."}</p>

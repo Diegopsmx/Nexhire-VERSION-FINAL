@@ -1,5 +1,6 @@
 """HTTP views for authentication and user management."""
 
+import secrets
 from typing import Any
 
 from bson import ObjectId
@@ -285,6 +286,11 @@ def users(request: HttpRequest) -> JsonResponse:
     password = data.get("password")
     if not isinstance(username, str) or not username.strip():
         raise APIError("username es obligatorio.")
+    generated_company_password = (
+        requested_role == COMPANY_ROLE and password is None
+    )
+    if generated_company_password:
+        password = secrets.token_urlsafe(24)
     if not isinstance(password, str) or not password:
         raise APIError("password es obligatorio.")
 
@@ -314,7 +320,10 @@ def users(request: HttpRequest) -> JsonResponse:
             sync_candidate_profile(user)
     except IntegrityError:
         raise APIError("Ya existe una cuenta con ese nombre de usuario.", status=409) from None
-    return JsonResponse(user_data(user), status=201)
+    response_data = user_data(user)
+    if generated_company_password:
+        response_data["temporary_password"] = password
+    return JsonResponse(response_data, status=201)
 
 
 @api_endpoint(["GET", "PATCH", "DELETE"], staff_only=False)

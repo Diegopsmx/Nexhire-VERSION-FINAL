@@ -13,6 +13,7 @@ from django.utils import timezone
 from docx import Document
 
 from apps.applications.models import Application
+from apps.applications.services import job_titles_are_similar
 from apps.candidates.models import Candidate
 from apps.interviews.models import Interview
 from apps.users.models import LegalConsent, SupportMessage
@@ -38,6 +39,14 @@ class RecruitmentAPITests(TestCase):
             url,
             data=json.dumps(data),
             content_type="application/json",
+        )
+
+    def test_similar_full_stack_job_titles_are_matched(self) -> None:
+        self.assertTrue(
+            job_titles_are_similar(
+                "Desarrollador Full Stack",
+                "Ingeniero/a de software Full Stack",
+            )
         )
 
     def create_role_user(
@@ -209,6 +218,17 @@ class RecruitmentAPITests(TestCase):
         self.assertEqual(
             Vacancy.objects.filter(created_by=company).count(),
             6,
+        )
+
+    def test_bootstrap_roles_only_does_not_create_demo_accounts(self) -> None:
+        call_command("bootstrap_roles", "--roles-only")
+
+        self.assertTrue(Group.objects.filter(name=COMPANY_ROLE).exists())
+        self.assertTrue(Group.objects.filter(name=CANDIDATE_ROLE).exists())
+        self.assertFalse(
+            get_user_model().objects.filter(
+                username__in=("admin", "empresa", "candidato")
+            ).exists()
         )
 
     def test_user_registration_login_current_user_and_logout(self) -> None:
@@ -435,6 +455,45 @@ class RecruitmentAPITests(TestCase):
         self.assertEqual(promoted_user.status_code, 200)
         self.assertEqual(promoted_user.json()["role"], "Administrador")
         self.assertTrue(promoted_user.json()["is_staff"])
+
+    def test_staff_can_create_company_with_one_time_generated_password(self) -> None:
+        Group.objects.get_or_create(name=COMPANY_ROLE)
+        response = self.post_json(
+            "/api/users/",
+            {
+                "username": "new-company",
+                "email": "new-company@example.com",
+                "role": COMPANY_ROLE,
+            },
+        )
+        self.assertEqual(response.status_code, 201, response.content)
+        response_data = response.json()
+        temporary_password = response_data["temporary_password"]
+        self.assertGreaterEqual(len(temporary_password), 32)
+        self.assertNotIn("password", response_data)
+
+        company = get_user_model().objects.get(username="new-company")
+        self.assertTrue(company.check_password(temporary_password))
+        self.assertEqual(company.groups.get().name, COMPANY_ROLE)
+        self.assertNotIn("temporary_password", self.client.get(
+            f"/api/users/{company.pk}/"
+        ).json())
+
+        other_company = self.create_role_user(
+            COMPANY_ROLE,
+            "other-company",
+            "other-company@example.com",
+            {},
+        )
+        self.client.force_login(other_company)
+        denied = self.post_json(
+            "/api/users/",
+            {
+                "username": "unauthorized-company",
+                "role": COMPANY_ROLE,
+            },
+        )
+        self.assertEqual(denied.status_code, 403)
 
     def test_candidate_and_company_roles_are_scoped_to_their_records(self) -> None:
         candidate_permissions = {
@@ -791,7 +850,7 @@ class RecruitmentAPITests(TestCase):
         )
         vacancy = Vacancy.objects.create(
             created_by=company,
-            title="Desarrollador Backend",
+            title="Desarrollador/a Backend Python",
             description="Experiencia con Python.",
             status=Vacancy.Status.OPEN,
         )
@@ -909,7 +968,9 @@ class RecruitmentAPITests(TestCase):
 
         document_buffer = BytesIO()
         document = Document()
-        document.add_paragraph("Python Django. Tengo 5 años de experiencia.")
+        document.add_paragraph("Tengo 5 años de experiencia.")
+        resume_table = document.add_table(rows=1, cols=1)
+        resume_table.cell(0, 0).text = "Python Django."
         document.save(document_buffer)
         with tempfile.TemporaryDirectory() as media_root:
             with self.settings(MEDIA_ROOT=media_root):
@@ -936,7 +997,7 @@ class RecruitmentAPITests(TestCase):
                     cell.text = label
                 for values in (
                     ("Desarrollador Backend", "Python, Django, SQL", "4"),
-                    ("Desarrollador Backend", "Python, FastAPI", "6"),
+                    ("Desarrollador Backend Sr.", "Python, FastAPI", "6"),
                 ):
                     row = history_table.add_row()
                     for cell, value in zip(row.cells, values):
@@ -993,6 +1054,11 @@ class RecruitmentAPITests(TestCase):
                 )
                 self.assertEqual(comparison.status_code, 200, comparison.content)
                 self.assertEqual(comparison.json()["match_percentage"], 50)
+                self.assertEqual(comparison.json()["historical_profiles"], 2)
+                self.assertEqual(
+                    comparison.json()["matched_historical_job_titles"],
+                    ["Desarrollador Backend", "Desarrollador Backend Sr."],
+                )
                 self.assertEqual(comparison.json()["candidate_experience"], 5.0)
                 company_exam = self.client.get(
                     f"/api/applications/{application.pk}/exam/"
